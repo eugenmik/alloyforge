@@ -1,0 +1,66 @@
+services:
+
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: alloyforge_postgres
+    environment:
+      POSTGRES_USER: ${DB_USER:-alloyforge}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-alloyforge}
+      POSTGRES_DB: ${DB_NAME:-alloyforge}
+    volumes:
+      - alloyforge_pgdata:/var/lib/postgresql/data
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-alloyforge} -d ${DB_NAME:-alloyforge}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.backend
+    container_name: alloyforge_backend
+    environment:
+      DB_USER: ${DB_USER:-alloyforge}
+      DB_PASSWORD: ${DB_PASSWORD:-alloyforge}
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-alloyforge}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com/v1}
+      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-chat}
+      EMBEDDING_DEVICE: ${EMBEDDING_DEVICE:-cpu}
+      DEBUG: ${DEBUG:-false}
+    volumes:
+      # Mount markdown directory so ingestion can find books from host
+      - ../data/markdown:/app/data/markdown:ro
+      # Cache HuggingFace models between restarts
+      - alloyforge_hf_cache:/root/.cache/huggingface
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"
+    restart: unless-stopped
+
+  ui:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.ui
+    container_name: alloyforge_ui
+    environment:
+      BACKEND_URL: http://backend:8000
+      UI_PORT: 8080
+      UI_SECRET: ${UI_SECRET:-alloyforge-mvp-change-me}
+    depends_on:
+      - backend
+    ports:
+      - "${UI_PORT:-8080}:8080"
+    restart: unless-stopped
+
+volumes:
+  alloyforge_pgdata:
+  alloyforge_hf_cache:
