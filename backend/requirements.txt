@@ -1,8 +1,18 @@
 # --- Web framework ---
-fastapi==0.115.0
+# FastAPI 0.118+ pulls in starlette >= 0.40 which fixes CVE-2024-47874 (DoS via multipart)
+fastapi>=0.118.0,<0.140
 uvicorn[standard]==0.32.0
 httpx==0.27.2
-python-multipart==0.0.12
+# python-multipart 0.0.26+ fixes CVE-2024-53981, CVE-2026-24486, CVE-2026-40347
+python-multipart>=0.0.26,<0.1
+
+# --- Rate limiting / security ---
+slowapi>=0.1.9
+
+# --- Authentication ---
+# bcrypt for password hashing, PyJWT for stateless tokens
+bcrypt>=4.0.1,<5.0
+PyJWT>=2.8.0,<3.0
 
 # --- Configuration ---
 pydantic==2.9.2
@@ -19,3 +29,9 @@ pgvector==0.3.6
 # CPU-only torch + sentence-transformers (~2GB total)
 sentence-transformers==3.2.1
 # torch installed via PyTorch CPU wheel for smaller footprint, see Dockerfile
+
+# --- CALPHAD thermodynamic calculations ---
+# Note: pulls in scipy, sympy, xarray, dask. Adds ~250MB to image.
+pycalphad==0.11.0
+numpy==1.26.4
+scipy==1.13.1

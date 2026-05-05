@@ -29,7 +29,7 @@ class Settings(BaseSettings):
 
     # --- Database ---
     db_user: str = "alloyforge"
-    db_password: str = "alloyforge"
+    db_password: str = ""  # MUST be set via DB_PASSWORD env var
     db_host: str = "localhost"
     db_port: int = 5432
     db_name: str = "alloyforge"

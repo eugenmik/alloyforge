@@ -1,13 +1,13 @@
-"""Ingest MinerU-processed markdown books into pgvector.
+"""Ingest markdown sources (e.g. MinerU-processed textbooks) into pgvector.
 
-Expected directory layout after MinerU output (you'll copy from Drive):
+Expected directory layout under `data/markdown/`:
     data/markdown/
-        reed_rc_the_superalloys_fundament/
+        <source_stem_1>/
             auto/
-                reed_rc_the_superalloys_fundament.md
-                reed_rc_the_superalloys_fundament_content_list.json   (page mapping)
+                <source_stem_1>.md
+                <source_stem_1>_content_list.json   (optional page mapping)
                 images/
-        khimushin_ff_zharoprochnye_stali_i_splavy/
+        <source_stem_2>/
             ...
 
 Usage:

@@ -43,13 +43,16 @@ class AlloyBase(BaseModel):
     composition_wt: dict[str, float]
 
 
-class AlloyCreate(AlloyBase):
-    alt_designations: Optional[str] = None
+class AlloyCustomCreate(BaseModel):
+    """Body for creating a user-defined alloy from the Composition Checker."""
+    designation: str = Field(min_length=1, max_length=64)
+    composition_wt: dict[str, float]
+    base: str = "Ni"
+    alloy_class: str = "Ni-base"
+    manufacturing_method: str = "EQ"
     generation: Optional[str] = None
-    service_temp_max_c: Optional[float] = None
-    density_g_cm3: Optional[float] = None
-    reference_source: Optional[str] = None
     notes: Optional[str] = None
+    created_by_user: Optional[str] = None
 
 
 class AlloyOut(AlloyBase):
@@ -60,36 +63,52 @@ class AlloyOut(AlloyBase):
     generation: Optional[str] = None
     service_temp_max_c: Optional[float] = None
     density_g_cm3: Optional[float] = None
+    creep_strength_100h_mpa: Optional[float] = None
+    solidus_c: Optional[float] = None
+    liquidus_c: Optional[float] = None
+    fluidity_score: Optional[int] = None
     reference_source: Optional[str] = None
     notes: Optional[str] = None
     md_gamma: Optional[float] = None
     bo_gamma: Optional[float] = None
     nv_gamma: Optional[float] = None
     gamma_prime_volume_fraction: Optional[float] = None
+    is_custom: bool = False
+    is_imported: bool = False
+    is_heat_resistant: bool = True
+    created_by_user: Optional[str] = None
     created_at: datetime
     updated_at: datetime
-
-
-class AlloyFilter(BaseModel):
-    alloy_class: Optional[str] = None
-    manufacturing_method: Optional[str] = None
-    generation: Optional[str] = None
-    min_temp_c: Optional[float] = None
-    max_temp_c: Optional[float] = None
-    search_text: Optional[str] = None
 
 
 # ─── PHACOMP ────────────────────────────────────────────────────────────────
 
 class CompositionInput(BaseModel):
-    """Composition in weight percent. Values < 0.001 wt% will be ignored.
-    Base element (Ni / Co / Fe) auto-fills the balance to 100 wt%."""
+    """Composition in weight percent.
+
+    Values < 0.001 wt% will be ignored.
+    Base element (Ni / Co / Fe) auto-fills the balance to 100 wt%.
+    """
     composition_wt: dict[str, float] = Field(
         description="Element symbol → weight percent",
         examples=[{"Cr": 6.5, "Co": 9.0, "Mo": 0.6, "W": 6.0,
                    "Re": 3.0, "Ta": 6.5, "Al": 5.6, "Ti": 1.0, "Hf": 0.1}],
     )
     base: str = Field(default="Ni", description="Base element: Ni, Co, or Fe")
+
+
+class PropertyEstimatesOut(BaseModel):
+    """Engineering property estimates from regression model."""
+    max_service_temperature_c: float
+    max_service_temperature_uncertainty_c: float
+    creep_strength_100h_mpa: Optional[float]
+    creep_strength_uncertainty_pct: float
+    castability_score: int
+    castability_explanation: str
+    recommended_manufacturing: str
+    manufacturing_explanation: str
+    long_term_stability: str
+    long_term_stability_score: int
 
 
 class PhacompResponse(BaseModel):
@@ -110,6 +129,8 @@ class PhacompResponse(BaseModel):
     carbides_wt: dict[str, float]
     borides_wt: dict[str, float]
     overall_composition_wt: dict[str, float]
+    # New: property estimates
+    properties: Optional[PropertyEstimatesOut] = None
 
 
 # ─── Recommendation ─────────────────────────────────────────────────────────
@@ -191,3 +212,60 @@ class CostResponse(BaseModel):
     breakdown: list[CostBreakdownItem]
     missing_prices: list[str] = []
     composition_wt: dict[str, float]
+
+
+# ─── Materials text DB import ───────────────────────────────────────────────
+
+class MaterialImportStatus(BaseModel):
+    """Status of materials text DB import."""
+    total_materials_in_text: int
+    rag_chunks_added: int
+    structured_alloys_added: int
+    skipped_existing: int
+    errors: list[str]
+
+
+# ─── CALPHAD ────────────────────────────────────────────────────────────
+
+class CalphadEquilibriumRequest(BaseModel):
+    """Request for a single CALPHAD equilibrium calculation."""
+    composition_wt: dict[str, float]
+    temperature_c: float = Field(ge=400, le=2000)
+    base: str = "Ni"
+
+
+class CalphadPhaseDiagramRequest(BaseModel):
+    """Request for phase fractions across a temperature range."""
+    composition_wt: dict[str, float]
+    t_min_c: float = Field(default=600, ge=400, le=1800)
+    t_max_c: float = Field(default=1500, ge=500, le=2000)
+    n_points: int = Field(default=12, ge=5, le=30)
+    base: str = "Ni"
+
+
+class CalphadPseudoBinaryRequest(BaseModel):
+    """Request for pseudo-binary phase diagram (vary one element)."""
+    composition_wt: dict[str, float]
+    varied_element: str = Field(..., description="Element symbol, e.g. 'Cr'")
+    pct_min: float = Field(default=0, ge=0, le=50)
+    pct_max: float = Field(default=20, ge=0.1, le=50)
+    temperature_c: float = Field(default=1100, ge=400, le=2000)
+    n_points: int = Field(default=12, ge=5, le=30)
+    base: str = "Ni"
+
+
+class CalphadCharacteristicTempsRequest(BaseModel):
+    """Request for solidus/liquidus/γ' solvus auto-detection."""
+    composition_wt: dict[str, float]
+    base: str = "Ni"
+    t_min_c: float = Field(default=1000, ge=400, le=1800)
+    t_max_c: float = Field(default=1500, ge=500, le=2000)
+    n_points: int = Field(default=15, ge=5, le=30)
+
+
+class TechnologyAdviceRequest(BaseModel):
+    """Request for AI-generated melting/casting technology advice."""
+    designation: str
+    composition_wt: dict[str, float]
+    properties: Optional[dict] = None
+    use_calphad: bool = False  # opt-in; adds 30-60s but more accurate solidus/liquidus

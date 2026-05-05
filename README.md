@@ -1,12 +1,12 @@
 # AlloyForge — Heat-Resistant Alloy Design Assistant
 
 [![License: AGPL v3](https://img.shields.io/github/license/eugenmik/alloyforge?color=blue)](LICENSE)
-[![Status](https://img.shields.io/badge/status-MVP%20v0.1.0-orange)](#)
+[![Status](https://img.shields.io/badge/version-v0.9.0-orange)](UPDATE_v0.9.md)
 [![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12-blue)](#)
 [![Stack](https://img.shields.io/badge/stack-FastAPI%20%2B%20NiceGUI%20%2B%20pgvector-success)](#)
 [![Last commit](https://img.shields.io/github/last-commit/eugenmik/alloyforge)](https://github.com/eugenmik/alloyforge/commits/main)
 
-**MVP version 0.1.0** — for personal use and client demos.
+**Version 0.9.0** — auth, security hardening, CALPHAD analysis, MatCalc TDB option. See [`UPDATE_v0.9.md`](UPDATE_v0.9.md) for the upgrade guide and the full list of v0.9 changes.
 
 AlloyForge is a research tool for metallurgical engineers designing heat-resistant nickel-, cobalt-, and iron-based superalloys. It combines a fast PHACOMP / d-electrons screening engine, a curated reference database of 40 commercial alloys, a cost calculator, and a RAG-powered chat over a knowledge base assembled from any metallurgy literature you load (textbooks, handbooks, papers — anything you can OCR to markdown).
 
@@ -22,8 +22,8 @@ AlloyForge is a research tool for metallurgical engineers designing heat-resista
                               └──→ bge-m3 (local embeddings)
 ```
 
-- **Backend (FastAPI)** — REST API for PHACOMP, alloy DB, cost, recommendation, RAG
-- **UI (NiceGUI)** — 5-page interactive interface (composition checker, Bo-Md diagram, alloy DB browser, design recommender, RAG chat)
+- **Backend (FastAPI)** — JWT-protected REST API for PHACOMP, alloy DB, cost, recommendation, CALPHAD analysis, RAG
+- **UI (NiceGUI)** — interactive interface with login: composition checker, Bo-Md diagram, alloy DB browser, design recommender, CALPHAD analysis, RAG chat, plus help page
 - **PostgreSQL + pgvector** — relational DB for alloys/elements + vector store for chunks
 - **bge-m3** — multilingual (RU/EN) embeddings (CPU, ~2GB)
 - **DeepSeek API** — LLM for RAG answers and trade-off analysis

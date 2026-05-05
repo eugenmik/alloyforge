@@ -24,8 +24,13 @@ def score_alloy(
     alloy: Alloy,
     req: DesignRequirements,
     cost_usd_kg: Optional[float],
+    estimated_strength_mpa: Optional[float] = None,
 ) -> tuple[float, list[str], list[str]]:
-    """Rank alloy fit (0-100). Returns (score, pros, cons)."""
+    """Rank alloy fit (0-100). Returns (score, pros, cons).
+
+    estimated_strength_mpa: pre-computed creep strength σ_100h at the
+    requested service temperature, if available.
+    """
     pros: list[str] = []
     cons: list[str] = []
 
@@ -59,6 +64,43 @@ def score_alloy(
                 f"Service temp {alloy.service_temp_max_c:.0f}°C — high margin "
                 f"(may be over-spec)"
             )
+
+    # Strength score — uses pre-computed σ_100h estimate
+    strength_score = 75.0  # neutral default
+    if req.target_strength_mpa is not None and req.target_strength_mpa > 0:
+        if estimated_strength_mpa is None:
+            strength_score = 40.0
+            cons.append("Strength could not be estimated for this alloy")
+        else:
+            strength_diff = estimated_strength_mpa - req.target_strength_mpa
+            ratio = estimated_strength_mpa / req.target_strength_mpa
+            if ratio < 0.85:
+                # Significant shortfall — heavy penalty
+                strength_score = max(0, 50 * ratio)
+                cons.append(
+                    f"Estimated σ_100h ≈ {estimated_strength_mpa:.0f} MPa < "
+                    f"target {req.target_strength_mpa:.0f} MPa "
+                    f"(only {ratio*100:.0f}% of requirement)"
+                )
+            elif ratio < 1.0:
+                # Just below — partial credit (estimator has ±25% uncertainty)
+                strength_score = 60.0
+                cons.append(
+                    f"Estimated σ_100h ≈ {estimated_strength_mpa:.0f} MPa close "
+                    f"to but below target {req.target_strength_mpa:.0f} MPa"
+                )
+            elif ratio < 1.3:
+                strength_score = 100.0
+                pros.append(
+                    f"σ_100h ≈ {estimated_strength_mpa:.0f} MPa exceeds target "
+                    f"({ratio*100:.0f}% of {req.target_strength_mpa:.0f} MPa)"
+                )
+            else:
+                strength_score = 90.0
+                pros.append(
+                    f"σ_100h ≈ {estimated_strength_mpa:.0f} MPa — strong margin "
+                    f"({ratio*100:.0f}% of target)"
+                )
 
     # Manufacturing match
     if req.manufacturing_method and req.manufacturing_method.lower() != "any":
@@ -121,13 +163,14 @@ def score_alloy(
     else:
         stab_score = 75.0
 
-    # Weighted total
+    # Weighted total — strength now in the formula (was missing!)
     total = (
-        temp_score * 0.40
-        + mfg_score * 0.20
+        temp_score * 0.30
+        + strength_score * 0.25
+        + mfg_score * 0.15
         + class_score * 0.10
-        + cost_score * 0.20
-        + stab_score * 0.10
+        + cost_score * 0.15
+        + stab_score * 0.05
     )
 
     return total, pros, cons
@@ -138,8 +181,14 @@ async def recommend_alloys(
     req: DesignRequirements,
     top_n: int = 5,
 ) -> RecommendationResponse:
-    """Return top-N alloys ranked by fit to requirements."""
-    # Hard filter: only alloys with at least 80% of required temperature
+    """Return top-N alloys ranked by fit to requirements.
+
+    Hard filters (alloys not meeting these are excluded entirely):
+    - Service temperature ≥ 80% of required (if alloy has temp data)
+    - Strength ≥ 70% of required (if alloy has computable strength)
+    """
+    from app.properties.estimator import estimate_creep_strength_100h
+
     stmt = select(Alloy)
     if req.alloy_class and req.alloy_class.lower() != "any":
         stmt = stmt.where(Alloy.alloy_class == req.alloy_class)
@@ -151,8 +200,45 @@ async def recommend_alloys(
         from app.phacomp import default_elements
         elements = default_elements()
 
-    scored = []
+    # Stage 1: compute strength + temp for everyone, apply hard filters
+    enriched = []
+    excluded_count = {"temperature": 0, "strength": 0, "cost": 0}
     for alloy in candidates:
+        # Hard temperature filter — exclude alloys whose published max
+        # service T is below the user's required T (with small tolerance)
+        if (alloy.service_temp_max_c is not None
+                and alloy.service_temp_max_c < req.service_temperature_c - 25):
+            excluded_count["temperature"] += 1
+            continue
+
+        # Estimate creep strength σ_100h at service temperature
+        est_strength: Optional[float] = None
+        try:
+            sigma, _unc = estimate_creep_strength_100h(
+                alloy.composition_wt,
+                phacomp_fgp=alloy.gamma_prime_volume_fraction or 0.30,
+                test_temperature_c=req.service_temperature_c,
+            )
+            est_strength = float(sigma)
+        except Exception:
+            pass
+
+        # Hard strength filter — actually enforce the target.
+        # We allow ±10% tolerance to account for estimator uncertainty,
+        # but no longer the previous 30% loose tolerance which produced
+        # under-spec results.
+        if (req.target_strength_mpa is not None
+                and req.target_strength_mpa > 0
+                and est_strength is not None
+                and est_strength < req.target_strength_mpa * 0.90):
+            excluded_count["strength"] += 1
+            continue
+
+        enriched.append((alloy, est_strength))
+
+    # Stage 2: cost + scoring for survivors
+    scored = []
+    for alloy, est_strength in enriched:
         # Compute cost
         try:
             cost = await calculate_cost(session, alloy.composition_wt, base="Ni")
@@ -163,7 +249,7 @@ async def recommend_alloys(
         except Exception:
             cost_usd_kg = None
 
-        score, pros, cons = score_alloy(alloy, req, cost_usd_kg)
+        score, pros, cons = score_alloy(alloy, req, cost_usd_kg, est_strength)
 
         # Compute live PHACOMP for top candidates
         try:

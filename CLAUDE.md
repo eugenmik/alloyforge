@@ -81,7 +81,7 @@ UI: http://localhost:8080 · API docs: http://localhost:8000/docs
 ## Roadmap signals
 
 - Phase 2 — finish OCR for remaining books, re-run `ingest_rag` (skips already-indexed books).
-- Phase 3 (dual-3090 server) — replace partitioning estimate with `pycalphad` + `mc_ni.tdb`; swap DeepSeek for local Ollama (Qwen3-Next-80B); enable GPU embeddings; add multi-objective optimization (NSGA-II / pymoo); add auth.
+- Phase 3 (CUDA-capable host) — replace partitioning estimate with `pycalphad` + `mc_ni.tdb`; swap DeepSeek for a local LLM (e.g. via Ollama); enable GPU embeddings (`EMBEDDING_DEVICE=cuda`); add multi-objective optimization (NSGA-II / pymoo); add auth.
 
 ---
 

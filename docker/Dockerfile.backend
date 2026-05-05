@@ -4,17 +4,22 @@ ENV PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 
-# System deps for psycopg2 and asyncpg
+# System deps for psycopg2, asyncpg, and pycalphad (needs gfortran for some
+# numerical operations; libgomp for OpenMP-parallel scipy calls).
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     libpq-dev \
     curl \
+    gfortran \
+    libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 
-# Install CPU-only torch first to keep image lean (~700MB instead of ~3GB GPU)
-RUN pip install --index-url https://download.pytorch.org/whl/cpu torch==2.4.1
+# Install CPU-only torch first to keep image lean (~700MB instead of ~3GB GPU).
+# torch>=2.6 required for sentence-transformers compatibility (CVE-2025-32434 fix).
+RUN pip install --index-url https://download.pytorch.org/whl/cpu \
+    "torch>=2.6.0" torchvision torchaudio
 
 # Then app deps
 COPY backend/requirements.txt /app/requirements.txt
@@ -24,6 +29,10 @@ RUN pip install -r requirements.txt
 COPY backend/ /app/
 # Copy data files (CSVs)
 COPY data/ /app/data/
+
+# Symlink /data → /app/data so scripts can use either path
+# (works around path-resolution issues in some scripts and tests)
+RUN ln -s /app/data /data
 
 # Pre-download embedding model into image cache so first start is fast.
 # Comment out if image build is too slow / network constrained.

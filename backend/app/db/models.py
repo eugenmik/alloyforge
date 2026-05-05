@@ -80,6 +80,11 @@ class Alloy(Base):
     # Service properties
     service_temp_max_c: Mapped[Optional[float]] = mapped_column(Float)
     density_g_cm3: Mapped[Optional[float]] = mapped_column(Float)
+    creep_strength_100h_mpa: Mapped[Optional[float]] = mapped_column(Float)
+    # Casting/manufacturing technology fields (computed by technology_advisor)
+    solidus_c: Mapped[Optional[float]] = mapped_column(Float)
+    liquidus_c: Mapped[Optional[float]] = mapped_column(Float)
+    fluidity_score: Mapped[Optional[int]] = mapped_column(Integer)  # 1-5
 
     reference_source: Mapped[Optional[str]] = mapped_column(String(256))
     notes: Mapped[Optional[str]] = mapped_column(Text)
@@ -89,6 +94,12 @@ class Alloy(Base):
     bo_gamma: Mapped[Optional[float]] = mapped_column(Float)
     nv_gamma: Mapped[Optional[float]] = mapped_column(Float)
     gamma_prime_volume_fraction: Mapped[Optional[float]] = mapped_column(Float)
+
+    # User-created alloys vs curated reference DB
+    is_custom: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    is_imported: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    is_heat_resistant: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    created_by_user: Mapped[Optional[str]] = mapped_column(String(64))
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
@@ -177,3 +188,25 @@ class CalculationHistory(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+class User(Base):
+    """User account for login-protected access.
+
+    Accounts are created via the CLI script `scripts/create_user.py` —
+    there's no self-service registration on the website.
+    """
+
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
+    # bcrypt hash; never the plain password
+    password_hash: Mapped[str] = mapped_column(String(255))
+    full_name: Mapped[Optional[str]] = mapped_column(String(255))
+    role: Mapped[str] = mapped_column(String(32), default="user")  # 'user' or 'admin'
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    last_login_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
