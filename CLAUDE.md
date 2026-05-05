@@ -91,10 +91,12 @@ All notable changes to this repository, newest first. Update this section whenev
 
 Format: `## YYYY-MM-DD — short title` followed by bullets describing what changed and why. Reference commit hashes when available.
 
-## 2026-05-05 — CLAUDE.md added, repo published to GitHub
+## 2026-05-05 — CLAUDE.md added, AGPL-3.0 license, repo published to GitHub
 
 - Added `CLAUDE.md` (this file) with project orientation, conventions, and a changelog section for tracking future changes.
-- Pushed the repository to `https://github.com/eugenmik/alloyforge` (initial publication of the MVP code).
+- Added `LICENSE` (GNU AGPL-3.0) — chosen for strong copyleft + network-use clause, leaving room for dual-licensing to commercial clients later.
+- Removed stray `Info.txt` (a paste of an old `ingest_rag` error log; not part of the project).
+- Pushed the repository to `https://github.com/eugenmik/alloyforge` (initial publication of the MVP code, public).
 
 ## 2026-04-26 — UI pages landed (commit `7af887e`)
 
