@@ -91,6 +91,11 @@ All notable changes to this repository, newest first. Update this section whenev
 
 Format: `## YYYY-MM-DD — short title` followed by bullets describing what changed and why. Reference commit hashes when available.
 
+## 2026-05-05 — README cleanup + badges
+
+- Added badges to `README.md`: license (AGPL-3.0), status (MVP v0.1.0), Python versions, stack, last commit.
+- Removed personal/specific references from `README.md`: dropped book count and the named book list, dropped Hostinger VPS / dual-RTX-3090 / "your home server" mentions. RAG section now describes loading any metallurgy literature OCR'd to markdown; deployment section is generic VPS.
+
 ## 2026-05-05 — CLAUDE.md added, AGPL-3.0 license, repo published to GitHub
 
 - Added `CLAUDE.md` (this file) with project orientation, conventions, and a changelog section for tracking future changes.

@@ -1,8 +1,14 @@
 # AlloyForge — Heat-Resistant Alloy Design Assistant
 
+[![License: AGPL v3](https://img.shields.io/github/license/eugenmik/alloyforge?color=blue)](LICENSE)
+[![Status](https://img.shields.io/badge/status-MVP%20v0.1.0-orange)](#)
+[![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12-blue)](#)
+[![Stack](https://img.shields.io/badge/stack-FastAPI%20%2B%20NiceGUI%20%2B%20pgvector-success)](#)
+[![Last commit](https://img.shields.io/github/last-commit/eugenmik/alloyforge)](https://github.com/eugenmik/alloyforge/commits/main)
+
 **MVP version 0.1.0** — for personal use and client demos.
 
-AlloyForge is a research tool for metallurgical engineers designing heat-resistant nickel-, cobalt-, and iron-based superalloys. It combines a fast PHACOMP / d-electrons screening engine, a curated reference database of 40 commercial alloys, a cost calculator, and a RAG-powered chat over a knowledge base of 6 OCR-processed metallurgy textbooks.
+AlloyForge is a research tool for metallurgical engineers designing heat-resistant nickel-, cobalt-, and iron-based superalloys. It combines a fast PHACOMP / d-electrons screening engine, a curated reference database of 40 commercial alloys, a cost calculator, and a RAG-powered chat over a knowledge base assembled from any metallurgy literature you load (textbooks, handbooks, papers — anything you can OCR to markdown).
 
 ## Architecture
 
@@ -70,30 +76,23 @@ Important settings to change in `.env`:
 - `DEEPSEEK_API_KEY` — your DeepSeek key (without it, RAG/LLM endpoints return placeholder messages)
 - `UI_SECRET` — random string for session encryption
 
-### Step 2 — copy your processed markdown books
+### Step 2 — drop your processed markdown sources into `data/markdown/`
 
-Take the directories MinerU produced in your Google Drive `pdf_output/`, copy them to `data/markdown/`. Expected structure:
+The RAG pipeline accepts any metallurgy literature you can OCR to markdown — textbooks, monographs, handbooks, conference proceedings, internal notes. Each source goes into its own directory; expected structure (compatible with MinerU output, but any tool producing markdown will work):
 
 ```
 data/markdown/
-  reed_rc_the_superalloys_fundamentals_and_applications/
+  <source_stem_1>/
     auto/
-      reed_rc_the_superalloys_fundamentals_and_applications.md
-      reed_rc_the_superalloys_fundamentals_and_applications_content_list.json
+      <source_stem_1>.md
+      <source_stem_1>_content_list.json
       images/...
-  khimushin_ff_zharoprochnye_stali_i_splavy/
+  <source_stem_2>/
     auto/...
-  sims_ch_khagel_v_zharoprochnye_splavy/
-    auto/...
-  kishkin_st_stroganov_gb_logunov_av_liteinye_zharoprochnye_sp/
-    auto/...
-  aliofkhazraei_m_superalloys/
-    auto/...
-  ASM_HandBook_Volume_03_Alloy_Phase_Diagrams/
-    auto/...
+  ...
 ```
 
-The `BOOK_METADATA` dict in `backend/scripts/ingest_rag.py` maps directory names to titles and authors. If your folder names differ, edit that dict.
+The `BOOK_METADATA` dict in `backend/scripts/ingest_rag.py` maps directory names to titles and authors. Add an entry for each source you load, or extend the dict with your own.
 
 ### Step 3 — build and start
 
@@ -137,10 +136,10 @@ docker exec -it alloyforge_backend python -m scripts.ingest_rag
 
 This will:
 - Chunk each markdown file (~800 chars/chunk with 100 char overlap)
-- Compute bge-m3 embeddings on CPU (~2-5 minutes per book)
+- Compute bge-m3 embeddings on CPU (~2-5 minutes per source)
 - Insert into pgvector with IVFFlat index
 
-Expected for 6 books: ~20-40 minutes, ~3000-8000 chunks.
+Throughput on CPU is roughly a few minutes per source; total time scales linearly with corpus size.
 
 ⚠ The first run will download the bge-m3 model (~2GB). It's cached in a Docker volume for next runs.
 
@@ -183,9 +182,9 @@ curl -X POST http://localhost:8000/api/rag/query \
 
 ---
 
-## Deploying to your Hostinger VPS
+## Deploying to a VPS
 
-The same `docker-compose.yml` works on the VPS. Steps:
+The same `docker-compose.yml` works on any Docker-capable VPS. Steps:
 
 1. Push your `alloyforge` repo to GitHub
 2. SSH into VPS, install Docker if not present
@@ -225,7 +224,7 @@ server {
 }
 ```
 
-⚠ With 16 GB RAM on Hostinger VPS, the constraint is bge-m3 (~2.5 GB resident) + PostgreSQL + Python runtimes. Should fit comfortably with ~8-10 GB headroom for typical use.
+⚠ Memory budget: bge-m3 occupies ~2.5 GB resident, plus PostgreSQL and the Python runtimes. A 16 GB host has ~8–10 GB of headroom for typical use; 8 GB hosts work but are tight under concurrent load.
 
 ---
 
@@ -302,18 +301,18 @@ curl -X POST http://localhost:8000/api/elements/price \
   -d '{"symbol": "Re", "price_usd_kg": 2100, "source": "LME 2026-04"}'
 ```
 
-**Add a new book to the RAG:**
-1. Drop the MinerU `<book_stem>/auto/<book_stem>.md` into `data/markdown/`
+**Add a new source to the RAG:**
+1. Drop the markdown at `<source_stem>/auto/<source_stem>.md` into `data/markdown/`
 2. Add an entry to `BOOK_METADATA` dict in `backend/scripts/ingest_rag.py` (title/author/year)
-3. Re-run `docker exec alloyforge_backend python -m scripts.ingest_rag` (skips already-indexed books)
+3. Re-run `docker exec alloyforge_backend python -m scripts.ingest_rag` (skips already-indexed sources)
 
 ---
 
 ## Known limitations (MVP)
 
-1. **PHACOMP estimates Md/Bo via simple partitioning** — values are systematically ~0.05 eV lower than Morinaga published values. Internal thresholds are calibrated to compensate. Relative ranking is preserved. CALPHAD integration (Phase 3, on your home server) will fix this.
+1. **PHACOMP estimates Md/Bo via simple partitioning** — values are systematically ~0.05 eV lower than Morinaga published values. Internal thresholds are calibrated to compensate. Relative ranking is preserved. CALPHAD integration (Phase 3) will fix this.
 
-2. **No CALPHAD verification stage yet.** The recommender uses pre-computed PHACOMP only. When you're back at your dual-RTX-3090 workstation, integrate `pycalphad` with `mc_ni.tdb` for high-fidelity phase analysis on top candidates.
+2. **No CALPHAD verification stage yet.** The recommender uses pre-computed PHACOMP only. Integrating `pycalphad` with `mc_ni.tdb` would add high-fidelity phase analysis on top candidates (Phase 3).
 
 3. **Co- and Fe-Ni-base alloys use Ni-base parameters as proxy.** Acceptable for MVP screening; refine later.
 
@@ -327,10 +326,10 @@ curl -X POST http://localhost:8000/api/elements/price \
 
 ## What's next (Phase 2 / Phase 3)
 
-- **Phase 2** — when you finish OCR-processing the remaining 4 books, add them via the ingest script. UI doesn't need changes.
-- **Phase 3** — on your dual-3090 server:
+- **Phase 2** — grow the RAG corpus: OCR additional sources to markdown, drop them into `data/markdown/`, add a `BOOK_METADATA` entry, and re-run the ingest script (it skips already-indexed sources). UI doesn't need changes.
+- **Phase 3** — on a CUDA-capable host:
   - Replace partitioning estimate with CALPHAD γ-composition (using `pycalphad` + `mc_ni.tdb`)
-  - Switch `DEEPSEEK_*` → local Ollama with Qwen3-Next-80B
+  - Swap `DEEPSEEK_*` for a local LLM (e.g. via Ollama)
   - Switch `EMBEDDING_DEVICE=cuda`
   - Add multi-objective optimization (NSGA-II / pymoo) for design space exploration
   - Add user auth + multi-user support
